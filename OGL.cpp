@@ -18,6 +18,8 @@ using namespace vmath;
 
 // Custom headers
 #include "Window.h"
+#include "E_camera.h"
+#include "E_inputs.h"
 
 // Macros
 #define WIN_WIDTH 800
@@ -66,27 +68,11 @@ static bool g_ImGuiInitialized = false; // GLOBAL
 GLuint shaderProgramObject = 0;
 GLuint mvpMatrixUniform = 0;
 GLuint textureSamplerUniform = 0;
-mat4 perspectiveProjectionMatrix;
 GLuint textureID = 0;
 //model Loading
 MeshData gMesh;
 
-// camera
-vec3 cameraPos = vec3(0.0f, 0.0f, 5.0f);
-vec3 cameraFront = vec3(0.0, 0.0f, -1.0f);
-vec3 cameraUp = vec3(0.0f, 1.0f, 0.0f);
-
-float cameraSpeed = 0.1f;
-
-bool keyW = false, keyA = false, keyS = false, keyD = false, keyZ = false, keyX = false;
-
-//mouse
-GLfloat xpos;
-GLfloat ypos;
-GLfloat yaw = -90.0f;
-GLfloat pitch = 0.0f;
-GLfloat lastX;
-GLfloat lastY;
+#define DEBUG 1
 
 // Entry-point function
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpszCmdLine, int iCmdShow)
@@ -225,7 +211,6 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT iMsg, WPARAM wParam, LPARAM lParam) // 
     void toggleFullscreen(void);
     void resize(int, int);
     void uninitialize(void);
-    void mouse_callback(GLfloat xpos, GLfloat ypos);
 
     //================================IMGUI==============================================
     ImGui_ImplWin32_WndProcHandler(hwnd, iMsg, wParam, lParam);
@@ -356,29 +341,6 @@ void toggleFullscreen(void)
     }
 }
 
-void mouse_callback(GLfloat xpos, GLfloat ypos)
-{
-	float xoffset = xpos - lastX;
-	float yoffset = lastY - ypos;
-	lastX = xpos;
-	lastY = ypos;
-
-	float sensitivity = 0.1f;
-	xoffset *= sensitivity;
-	yoffset *= sensitivity;
-
-	yaw += xoffset;
-	pitch += yoffset;
-
-	if (pitch > 89.0f)
-		pitch = 89.0f;
-	if (pitch < -89.0f)
-		pitch = -89.0f;
-
-	vec3 direction = vec3(cos(radians(yaw)) * cos(radians(pitch)), sin(radians(pitch)), sin(radians(yaw)) * cos(radians(pitch)));
-	cameraFront = normalize(direction);
-}
-
 int initialize(void)
 {
     // Function declaration
@@ -483,7 +445,7 @@ int initialize(void)
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
 
     // orthographic projection matrix
-    perspectiveProjectionMatrix = vmath::mat4::identity(); // analogous to glLoadIdentity()
+    engineCamera.projectionMatrix = vmath::mat4::identity(); // analogous to glLoadIdentity()
 
     // warmup resize
     // resize(WIN_WIDTH, WIN_HEIGHT);
@@ -535,7 +497,6 @@ void loadTextureUsingSTBI(GLuint* textureID,const char* fileName) {
 
 void display(void)
 {
-    vec3 camEye = vec3(cameraPos + cameraFront);
     // code
     // Clear OpenGL buffers
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -544,32 +505,24 @@ void display(void)
 
     // ----------------------pyramid-------------------------
     // set CPU side transformations
-    vmath::mat4 modelViewMatrix = vmath::mat4::identity(); // analogous to glLoadIdentity()
-
+    vmath::mat4 modelMatrix = vmath::mat4::identity();
     vmath::mat4 translationMatrix = vmath::mat4::identity();
+     vmath::mat4 viewMatrix = vmath::mat4::identity();
     translationMatrix = vmath::translate(0.0f, 0.0f, -6.0f);
-    modelViewMatrix = translationMatrix; // order is VIMP
+    modelMatrix = translationMatrix; // order is VIMP
 
     vmath::mat4 modelViewProjectionMatrix = vmath::mat4::identity();
-    modelViewProjectionMatrix = perspectiveProjectionMatrix * vmath::lookat(cameraPos, camEye, cross(normalize(cross(cameraFront, cameraUp)),cameraFront)) * modelViewMatrix; // order is IMP
+    modelViewProjectionMatrix = engineCamera.projectionMatrix * engineCamera.viewMatrix * modelMatrix; // order is IMP
     glUniformMatrix4fv(mvpMatrixUniform, 1, GL_FALSE, modelViewProjectionMatrix);
-
     glBindTexture(GL_TEXTURE_2D, textureID);
     glActiveTexture(GL_TEXTURE0);
     glUniform1i(textureSamplerUniform, 0);
-
-
-    // bind with vao_pyramid
     glBindVertexArray(gMesh.vao);
-    // draw the vertex arrays
     glDrawElements(GL_TRIANGLES, gMesh.indexCount, GL_UNSIGNED_INT, 0);
-    // unbind with vao_pyramid
     glBindVertexArray(0);
-    // -----------------------------------------------------------
-
     glBindTexture(GL_TEXTURE_2D, 0);
-    // unuse the program
     glUseProgram(0);
+    
     //================================IMGUI==============================================
     IMGUI_display();
     //================================IMGUI==============================================
@@ -579,12 +532,7 @@ void display(void)
 
 void update(void)
 {
-    if (keyW) cameraPos = cameraPos + cameraFront * cameraSpeed;
-    if (keyS) cameraPos = cameraPos - cameraFront * cameraSpeed;
-    if (keyA) cameraPos = cameraPos - normalize(cross(cameraFront, cameraUp)) * cameraSpeed;
-    if (keyD) cameraPos = cameraPos + normalize(cross(cameraFront, cameraUp)) * cameraSpeed;
-    if (keyZ) cameraPos = cameraPos - cross(cameraFront, normalize(cross(cameraFront, cameraUp))) * cameraSpeed;
-    if (keyX) cameraPos = cameraPos + cross(cameraFront, normalize(cross(cameraFront, cameraUp))) * cameraSpeed;
+    engineCamera.update();
 }
 
 void printGLInfo(void)
@@ -625,7 +573,7 @@ void resize(int width, int height)
     // Set viewport
     glViewport(0, 0, (GLsizei)width, (GLsizei)height);
 
-    perspectiveProjectionMatrix = vmath::perspective(45.0f, (GLfloat)width / (GLfloat)height, 0.1f, 100.0f);
+    engineCamera.resize(width, height);
 }
 
 void uninitialize(void)
@@ -744,7 +692,7 @@ void IMGUI_display()
 
     ImGui::Begin("Title");
     ImGui::Text("Application average %.3f ms/frame (%.1f FPS)", 1000.0f / io.Framerate, io.Framerate);
-    ImGui::DragFloat("CameraSpeed", &cameraSpeed, 0.05f, 0.0f, 2.0f);
+    ImGui::DragFloat("CameraSpeed", &engineCamera.speed, 0.05f, 0.0f, 2.0f);
     ImGui::End();
 
     // Rendering

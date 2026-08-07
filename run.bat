@@ -12,6 +12,8 @@ cl.exe /c /EHsc /std:c++17 /I C:\glew-2.1.0\include /I common/assimp/include /I 
     OGL.cpp ^
     ModelLoading.cpp ^
     Shader.cpp ^
+    E_camera.cpp ^
+    E_inputs.cpp ^
     common/imgui/source/imgui.cpp ^
     common/imgui/source/imgui_draw.cpp ^
     common/imgui/source/imgui_tables.cpp ^
@@ -24,7 +26,7 @@ cl.exe /c /EHsc /std:c++17 /I C:\glew-2.1.0\include /I common/assimp/include /I 
 
 rc.exe /fo intermediate\Window.res Window.rc
 
-Link.exe intermediate\OGL.obj intermediate\ModelLoading.obj intermediate/Shader.obj intermediate\Window.res ^
+Link.exe intermediate\OGL.obj intermediate\ModelLoading.obj intermediate/Shader.obj intermediate\E_camera.obj intermediate\E_inputs.obj intermediate\Window.res ^
     intermediate\imgui.obj intermediate\imgui_demo.obj ^
     intermediate\imgui_draw.obj intermediate\imgui_widgets.obj intermediate\imgui_tables.obj ^
     intermediate\imgui_impl_opengl3.obj intermediate\imgui_impl_win32.obj intermediate\ImGuiFileDialog.obj ^
