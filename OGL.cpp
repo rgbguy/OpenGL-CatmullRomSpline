@@ -20,6 +20,7 @@ using namespace vmath;
 #include "Window.h"
 #include "E_camera.h"
 #include "E_inputs.h"
+#include "Utils.h"
 
 // Macros
 #define WIN_WIDTH 800
@@ -74,14 +75,33 @@ MeshData gMesh;
 
 #define DEBUG 1
 
+
+void EnableConsole()
+{
+    AllocConsole(); // Create a console window
+
+    FILE *fOut;
+    freopen_s(&fOut, "CONOUT$", "w", stdout);
+
+    FILE *fErr;
+    freopen_s(&fErr, "CONOUT$", "w", stderr);
+
+    FILE *fIn;
+    freopen_s(&fIn, "CONIN$", "r", stdin);
+}
+
 // Entry-point function
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpszCmdLine, int iCmdShow)
 {
+    
     // Fucntion declaration
     int initialize(void);
     void display(void);
     void update(void);
     void uninitialize(void);
+
+    EnableConsole();
+    printf("Console logging now works!\n");
 
     // Variable declarations
     WNDCLASSEX wndclass;
@@ -495,6 +515,10 @@ void loadTextureUsingSTBI(GLuint* textureID,const char* fileName) {
 	}
 }
 
+vmath::vec3 posMonkey1 = vmath::vec3(0.0f, 0.0f, -6.0f);
+vmath::vec3 posMonkey2 = vmath::vec3(3.0f, 0.0f, -6.0f);
+vmath::vec3 posMonkey3 = vmath::vec3(0.0f, 4.0f, -6.0f);
+
 void display(void)
 {
     // code
@@ -507,18 +531,31 @@ void display(void)
     // set CPU side transformations
     vmath::mat4 modelMatrix = vmath::mat4::identity();
     vmath::mat4 translationMatrix = vmath::mat4::identity();
-     vmath::mat4 viewMatrix = vmath::mat4::identity();
-    translationMatrix = vmath::translate(0.0f, 0.0f, -6.0f);
+    translationMatrix = vmath::translate(posMonkey1);
     modelMatrix = translationMatrix; // order is VIMP
 
     vmath::mat4 modelViewProjectionMatrix = vmath::mat4::identity();
     modelViewProjectionMatrix = engineCamera.projectionMatrix * engineCamera.viewMatrix * modelMatrix; // order is IMP
     glUniformMatrix4fv(mvpMatrixUniform, 1, GL_FALSE, modelViewProjectionMatrix);
+    
     glBindTexture(GL_TEXTURE_2D, textureID);
     glActiveTexture(GL_TEXTURE0);
     glUniform1i(textureSamplerUniform, 0);
     glBindVertexArray(gMesh.vao);
     glDrawElements(GL_TRIANGLES, gMesh.indexCount, GL_UNSIGNED_INT, 0);
+
+
+    modelMatrix = vmath::translate(posMonkey2); // order is VIMP
+    modelViewProjectionMatrix = engineCamera.projectionMatrix * engineCamera.viewMatrix * modelMatrix; // order is IMP
+    glUniformMatrix4fv(mvpMatrixUniform, 1, GL_FALSE, modelViewProjectionMatrix);
+    glDrawElements(GL_TRIANGLES, gMesh.indexCount, GL_UNSIGNED_INT, 0);
+
+    modelMatrix = vmath::translate(posMonkey3);// order is VIMP
+    modelViewProjectionMatrix = engineCamera.projectionMatrix * engineCamera.viewMatrix * modelMatrix; // order is IMP
+    glUniformMatrix4fv(mvpMatrixUniform, 1, GL_FALSE, modelViewProjectionMatrix);
+    glDrawElements(GL_TRIANGLES, gMesh.indexCount, GL_UNSIGNED_INT, 0);
+
+
     glBindVertexArray(0);
     glBindTexture(GL_TEXTURE_2D, 0);
     glUseProgram(0);
@@ -530,9 +567,30 @@ void display(void)
     SwapBuffers(ghdc);
 }
 
+extern float time1;
+
 void update(void)
 {
+    vmath::vec3 lerpedPos = lerpVec3(posMonkey3, posMonkey2, fabs(sinf(time1/10.0f)));
+
+    vmath::vec3 CamPos_1 = vmath::vec3(5.0f, 5.0f, 0.0f);
+    vmath::vec3 CamPos_2 = vmath::vec3(2.0f, 1.0f, 0.0f);
+    vmath::vec3 CamPos_3 = vmath::vec3(-2.0f, 1.0f, 0.0f);
+    vmath::vec3 CamPos_4 = vmath::vec3(-5.0f, 5.0f, 0.0f);
+
+    if(time1 > 15.0 && time1 < 30.0f)
+    {
+        engineCamera.pos = catmullRom(CamPos_1, CamPos_2, CamPos_3, CamPos_4, mapRange(15, 30, time1));
+    }
+    else
+    {
+        engineCamera.pos = vmath::vec3(0.0f, 0.0f, 0.0f);
+    }
+
+    engineCamera.lookatPoint = posMonkey3;
     engineCamera.update();
+
+    printf("%f\n", time1);
 }
 
 void printGLInfo(void)
